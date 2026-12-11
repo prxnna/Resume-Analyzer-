@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Resume Analyzer</title>
+<meta name="claude:search" content="Free resume analyzer web tool. Paste or upload a resume, optionally add a job description, and get a score out of 100, a checklist of missing sections, keyword match and improvement tips. Runs in the browser; nothing is uploaded.">
+<meta name="description" content="Check your resume score, missing sections and job keyword match in seconds. Runs fully in your browser.">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0b0414;--card:#150a26;--line:#2f1a4f;--pink:#ff2e93;--teal:#27f0d0;--org:#ff8a3d;--t:#fff4fb;--m:#b9a6d1;--g:linear-gradient(120deg,var(--org),var(--pink) 55%,#7b2cff)}
+body{margin:0;background:radial-gradient(900px 500px at 80% -10%,rgba(255,46,147,.22),transparent),var(--bg);color:var(--t);font:400 16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em}
+h1 span{background:var(--g);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--m);max-width:60ch;margin:0 0 26px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin:0 0 8px;font-weight:700}
+textarea{width:100%;min-height:230px;background:#0f0720;border:1px solid var(--line);border-radius:10px;color:var(--t);padding:12px;font:inherit;font-size:.92rem;resize:vertical}
+textarea#jd{min-height:110px}
+textarea:focus,button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.btn{border:0;border-radius:8px;padding:12px 20px;font:700 .85rem inherit;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;color:#fff;background:var(--g);transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 28px -10px var(--pink)}
+.btn.ghost{background:transparent;border:1px solid #4a2d75;color:var(--t)}
+.file{font-size:.85rem;color:var(--m)}
+.msg{color:var(--org);font-size:.85rem;min-height:1.3em;margin-top:8px}
+.ring{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--teal) calc(var(--s)*1%),#2a1744 0);transition:background .6s}
+.ring div{width:122px;height:122px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:2.6rem;font-weight:800}
+.top{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.verdict{font-size:1.15rem;font-weight:700}
+.chk{list-style:none;padding:0;margin:16px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:.9rem}
+.chk li:before{content:'✕ ';color:var(--pink);font-weight:700}.chk li.ok:before{content:'✓ ';color:var(--teal)}
+h3{margin:22px 0 8px;font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:var(--org)}
+.tips{padding-left:18px;margin:0;color:var(--m)}.tips li{margin:5px 0}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chips span{padding:3px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--line)}
+.chips .hit{border-color:var(--teal);color:var(--teal)}.chips .miss{border-color:var(--pink);color:#ff9bc7}
+.hide{display:none}
+footer{margin-top:30px;color:var(--m);font-size:.8rem}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.chk{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Resume <span>Analyzer</span></h1>
+  <p class="sub">Paste your resume or upload a PDF or text file. Get a score, a checklist and improvement tips in seconds. Everything runs in your browser, so nothing is uploaded.</p>
+  <div class="grid">
+    <div class="card">
+      <label for="resume">Your resume</label>
+      <textarea id="resume" placeholder="Paste your resume text here…"></textarea>
+      <div class="row"><input class="file" id="file" type="file" accept=".pdf,.txt" aria-label="Upload resume"><button class="btn ghost" id="sample" type="button">Try sample</button></div>
+      <label for="jd" style="margin-top:18px">Job description (optional)</label>
+      <textarea id="jd" placeholder="Paste a job description to check keyword match…"></textarea>
+      <div class="row"><button class="btn" id="go" type="button">Analyze resume</button></div>
+      <p class="msg" id="msg" aria-live="polite"></p>
+    </div>
+    <div class="card" id="out">
+      <p class="sub" id="empty" style="margin:0">Your results will appear here.</p>
+      <div id="res" class="hide">
+        <div class="top"><div class="ring" id="ring" style="--s:0"><div id="score">0</div></div><div><div class="verdict" id="verdict"></div><div class="sub" id="meta" style="margin:4px 0 0"></div></div></div>
+        <ul class="chk" id="chk"></ul>
+        <div id="kwbox" class="hide"><h3>Job keywords</h3><div class="chips" id="kw"></div></div>
+        <h3>How to improve</h3><ol class="tips" id="tips"></ol>
+      </div>
+    </div>
+  </div>
+  <footer>Scoring is a guide, not a guarantee. Always tailor your resume to each role.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var VERBS='built developed designed implemented created led managed improved optimized deployed integrated automated analyzed delivered launched reduced increased engineered collaborated tested maintained migrated'.split(' ');
+var STOP=new Set('and the for with you your our will from that this can have has must should able work working experience years year strong good knowledge skills required preferred plus using use etc are not all any more who what when where into over such than their they them its was were been being also other new via per'.split(' '));
+function words(t){return t.toLowerCase().match(/[a-z][a-z0-9+#.]{1,}/g)||[]}
+function analyze(text,jd){
+  var low=text.toLowerCase(),wc=words(text).length,score=0,max=0,checks=[],tips=[],kw=null;
+  function add(label,pts,frac,tip){frac=frac===true?1:frac===false?0:frac;max+=pts;score+=pts*frac;checks.push([label,frac>=1]);if(frac<1)tips.push(tip)}
+  add('Professional summary',10,/summary|objective|profile/.test(low),'Add a 2–3 line professional summary at the top that states your role and strongest skills.');
+  add('Skills section',10,/skills|technologies|tech stack/.test(low),'Add a clear Skills section grouped by area, such as Frontend, Backend and Tools.');
+  add('Projects',10,/projects?\b/.test(low),'Add a Projects section with what you built, the tech used and links.');
+  add('Education',10,/education|b\.?e\.?\b|b\.?tech|degree|university|college/.test(low),'Add your education with the college name and years.');
+  add('Experience or internship',10,/experience|internship|employment/.test(low),'Add internship or work experience, even if short, with one line on what you did.');
+  add('Email',5,/[\w.+-]+@[\w-]+\.[\w.]+/.test(text),'Add a professional email address.');
+  add('Phone',5,/\+?\d[\d\s-]{8,}\d/.test(text),'Add a phone number.');
+  add('GitHub link',5,/github\.com/.test(low),'Add your GitHub profile link.');
+  add('LinkedIn link',5,/linkedin\.com/.test(low),'Add your LinkedIn profile link.');
+  var vb=VERBS.filter(function(v){return low.indexOf(v)>-1}).length;
+  add('Action verbs',10,Math.min(1,vb/5),'Start bullets with strong action verbs such as built, designed, deployed (found '+vb+').');
+  var nums=(text.match(/\d+(\.\d+)?\s?(%|\+|k\b|x\b)/gi)||[]).length;
+  add('Measurable results',10,Math.min(1,nums/3),'Add numbers where you can, such as users, speed gains or features shipped.');
+  add('Length',10,wc>=200&&wc<=800,wc<200?'Your resume is short ('+wc+' words). Add detail on projects and skills.':'Your resume is long ('+wc+' words). Aim for one page.');
+  if(jd.trim()){
+    var f={};words(jd).filter(function(w){return w.length>2&&!STOP.has(w)}).forEach(function(w){f[w]=(f[w]||0)+1});
+    var top=Object.keys(f).sort(function(a,b){return f[b]-f[a]}).slice(0,25),set=new Set(words(text));
+    var hit=top.filter(function(w){return set.has(w)}),miss=top.filter(function(w){return !set.has(w)});
+    kw={hit:hit,miss:miss};
+    add('Job keyword match',20,top.length?hit.length/top.length:1,'Work these missing job keywords into your resume where they are true: '+miss.slice(0,8).join(', ')+'.');
+  }
+  return{score:Math.round(score/max*100),checks:checks,tips:tips,kw:kw,wc:wc};
+}
+function show(r){
+  $('#empty').classList.add('hide');$('#res').classList.remove('hide');
+  $('#ring').style.setProperty('--s',r.score);$('#score').textContent=r.score;
+  $('#verdict').textContent=r.score>=80?'Strong resume':r.score>=60?'Good start, a few gaps':'Needs work';
+  $('#meta').textContent=r.wc+' words analyzed';
+  $('#chk').innerHTML=r.checks.map(function(c){return '<li class="'+(c[1]?'ok':'')+'">'+c[0]+'</li>'}).join('');
+  var box=$('#kwbox');
+  if(r.kw){box.classList.remove('hide');$('#kw').innerHTML=r.kw.hit.map(function(w){return '<span class="hit">'+w+'</span>'}).join('')+r.kw.miss.map(function(w){return '<span class="miss">'+w+'</span>'}).join('')}else box.classList.add('hide');
+  $('#tips').innerHTML=r.tips.length?r.tips.map(function(t){return '<li>'+t.replace(/</g,'&lt;')+'</li>'}).join(''):'<li>Nice work. Tailor it to each job description for the best results.</li>';
+}
+$('#go').onclick=function(){var t=$('#resume').value.trim();if(t.length<40){$('#msg').textContent='Please paste or upload your resume text first.';return}$('#msg').textContent='';show(analyze(t,$('#jd').value))};
+$('#sample').onclick=function(){$('#resume').value='Balaprasanna V\nprasanna@example.com | +91 98765 43210 | github.com/example | linkedin.com/in/example\n\nSummary\nEntry-level full-stack developer skilled in React, Node.js and MongoDB.\n\nSkills\nJavaScript, React, Node.js, Express, MongoDB, Git\n\nProjects\nSocialSphere: built a real-time chat app with Socket.io, improved load time by 30%.\nResume Analyzer: designed and deployed a tool that scores resumes.\n\nExperience\nFull Stack Developer Intern, 1 month. Developed pages and integrated REST APIs.\n\nEducation\nB.E. Computer Science and Engineering, 2022-2026'};
+$('#file').onchange=function(e){
+  var f=e.target.files[0];if(!f)return;$('#msg').textContent='Reading file…';
+  if(/\.pdf$/i.test(f.name)){
+    if(!window.pdfjsLib){$('#msg').textContent='PDF reader could not load. Please paste your resume text instead.';return}
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    f.arrayBuffer().then(function(b){return pdfjsLib.getDocument({data:b}).promise}).then(function(pdf){
+      var jobs=[];for(var i=1;i<=pdf.numPages;i++)jobs.push(pdf.getPage(i).then(function(p){return p.getTextContent()}).then(function(c){return c.items.map(function(x){return x.str}).join(' ')}));
+      return Promise.all(jobs)}).then(function(p){$('#resume').value=p.join('\n');$('#msg').textContent='File loaded. Click Analyze.'}).catch(function(){$('#msg').textContent='Could not read this PDF. Please paste the text instead.'});
+  }else{var r=new FileReader();r.onload=function(){$('#resume').value=r.result;$('#msg').textContent='File loaded. Click Analyze.'};r.readAsText(f)}
+};
+})();
+</script>
+</body>
+</html>
